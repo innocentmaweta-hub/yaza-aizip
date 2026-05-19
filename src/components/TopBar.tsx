@@ -55,10 +55,10 @@ export const TopBar = () => {
       {/* Right side functional buttons and window controls */}
       <div className="flex items-center gap-2 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
         <button className="px-3 py-1 bg-accent-blue text-white text-[11px] font-bold rounded-md hover:bg-blue-600 transition-all shadow-lg shadow-accent-blue/10">
-          Button 1
+          Mode
         </button>
         <button className="px-3 py-1 bg-accent-blue text-white text-[11px] font-bold rounded-md hover:bg-blue-600 transition-all shadow-lg shadow-accent-blue/10">
-          Button 2
+          Batch
         </button>
         <button className="px-3 py-1 bg-accent-blue text-white text-[11px] font-bold rounded-md hover:bg-blue-600 transition-all shadow-lg shadow-accent-blue/10">
           Update
