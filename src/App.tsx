@@ -3,28 +3,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { StudentForm } from './components/StudentForm';
-import { UploadZone } from './components/UploadZone';
+import { UploadZone, UploadZoneHandle } from './components/UploadZone';
 import { ResultsPanel } from './components/ResultsPanel';
 import { HistoryPanel } from './components/HistoryPanel';
 import { RemarkPanel } from './components/RemarkPanel';
 import { HelpModal } from './components/HelpModal';
 import { PostsPage } from './components/PostsPage';
+import { NewSessionModal, ContinueSessionModal, CourseSession } from './components/CourseSessionModal';
 import { StudentInfo, GradingResult, HistoryRecord, ActiveView } from './types';
-import { Play } from 'lucide-react';
+import { Play, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 const HISTORY_KEY = 'grading_history';
 
 function loadHistory(): HistoryRecord[] {
-  try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-  } catch {
-    return [];
-  }
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
+  catch { return []; }
 }
 
 function saveHistory(records: HistoryRecord[]) {
@@ -35,7 +33,6 @@ export default function App() {
   const [studentInfo, setStudentInfo] = useState<StudentInfo>({
     name: '', regNo: '', program: '', year: '', courseCode: '', examDate: ''
   });
-
   const [markingScheme, setMarkingScheme] = useState<{ base64: string; name: string } | null>(null);
   const [studentPaper, setStudentPaper] = useState<{ base64: string; name: string } | null>(null);
   const [result, setResult] = useState<GradingResult | null>(null);
@@ -46,19 +43,70 @@ export default function App() {
   const [examinerRemarks, setExaminerRemarks] = useState('');
   const [showHelp, setShowHelp] = useState(false);
 
+  const [courseSession, setCourseSession] = useState<CourseSession | null>(null);
+  const [pendingUpload, setPendingUpload] = useState<'scheme' | 'paper' | null>(null);
+  const [modalType, setModalType] = useState<'new' | 'continue' | null>(null);
+
+  const schemeRef = useRef<UploadZoneHandle>(null);
+  const paperRef = useRef<UploadZoneHandle>(null);
+
+  const openUploadModal = (type: 'scheme' | 'paper') => {
+    setPendingUpload(type);
+    setModalType(courseSession ? 'continue' : 'new');
+  };
+
+  const triggerPendingUpload = () => {
+    if (pendingUpload === 'scheme') schemeRef.current?.triggerInput();
+    else if (pendingUpload === 'paper') paperRef.current?.triggerInput();
+    setPendingUpload(null);
+    setModalType(null);
+  };
+
+  const handleNewSessionConfirm = (session: CourseSession) => {
+    setCourseSession(session);
+    setStudentInfo(prev => ({
+      ...prev,
+      courseCode: session.courseCode || prev.courseCode,
+      program: session.program || prev.program,
+      year: session.year || prev.year,
+    }));
+    triggerPendingUpload();
+  };
+
+  const handleSkipSession = () => {
+    setPendingUpload(null);
+    setModalType(null);
+    if (pendingUpload === 'scheme') schemeRef.current?.triggerInput();
+    else if (pendingUpload === 'paper') paperRef.current?.triggerInput();
+  };
+
+  const handleContinueSession = () => triggerPendingUpload();
+
+  const handleStartNewFromContinue = () => {
+    setModalType('new');
+  };
+
+  const closeModal = () => {
+    setPendingUpload(null);
+    setModalType(null);
+  };
+
   const handleGrade = async () => {
-    if (!markingScheme || !studentPaper) {
-      alert("Please upload both the marking scheme and the student paper.");
+    if (!studentPaper) {
+      alert('Please upload a student paper before grading.');
       return;
     }
-
     setLoading(true);
     try {
-      const payload = { studentInfo, markingScheme: markingScheme.base64, studentPaper: studentPaper.base64 };
+      const payload = {
+        studentInfo,
+        markingScheme: markingScheme?.base64 ?? null,
+        studentPaper: studentPaper.base64
+      };
 
       let gradingResult: GradingResult;
-      if (window.electron?.analyzePaper) {
-        gradingResult = await window.electron.analyzePaper(payload);
+      if ((window as any).electron?.analyzePaper) {
+        gradingResult = await (window as any).electron.analyzePaper(payload);
       } else {
         const response = await fetch('/api/grade', {
           method: 'POST',
@@ -74,7 +122,7 @@ export default function App() {
       }
 
       setResult(gradingResult);
-      setActiveView('dashboard');
+      setActiveView('grade');
 
       if (gradingResult.extracted_info) {
         setStudentInfo(prev => ({
@@ -83,34 +131,28 @@ export default function App() {
           regNo: gradingResult.extracted_info?.regNo || prev.regNo,
           year: gradingResult.extracted_info?.year || prev.year,
           courseCode: gradingResult.extracted_info?.courseCode || prev.courseCode,
-          examDate: gradingResult.extracted_info?.examDate || prev.examDate
+          examDate: gradingResult.extracted_info?.examDate || prev.examDate,
         }));
       }
     } catch (error) {
-      console.error("Grading failed:", error);
-      alert("An error occurred during grading. Check the console for details.");
+      console.error('Grading failed:', error);
+      alert('An error occurred during grading. Check the console for details.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleSave = () => {
-    if (!result) {
-      alert("No grading result to save. Grade a paper first.");
-      return;
-    }
-
+    if (!result) { alert('No grading result to save. Grade a paper first.'); return; }
     const record: HistoryRecord = {
       id: Date.now().toString(),
-      date: new Date().toLocaleDateString(),
+      date: new Date().toISOString(),
       studentInfo,
       result: { ...result, feedback: result.feedback + (examinerRemarks ? `\n\nExaminer Remarks: ${examinerRemarks}` : '') }
     };
-
     const updated = [record, ...history].slice(0, 50);
     setHistory(updated);
     saveHistory(updated);
-
     const blob = new Blob([JSON.stringify({ studentInfo, result, examinerRemarks }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -123,7 +165,7 @@ export default function App() {
   const handleLoadRecord = (record: HistoryRecord) => {
     setStudentInfo(record.studentInfo);
     setResult(record.result);
-    setActiveView('dashboard');
+    setActiveView('grade');
   };
 
   const handleDeleteRecord = (id: string) => {
@@ -133,21 +175,20 @@ export default function App() {
   };
 
   const handleSaveRemarks = () => {
-    if (examinerRemarks.trim()) {
-      alert("Remarks saved. Use 'Save Results' to include them in the export.");
-    }
+    if (examinerRemarks.trim()) alert("Remarks saved. Use 'Save Results' to include them in the export.");
     setActiveView('dashboard');
   };
 
   const handleNew = () => {
     if (result || markingScheme || studentPaper) {
-      if (!window.confirm("Start a new session? Current work will be cleared.")) return;
+      if (!window.confirm('Start a new session? Current work will be cleared.')) return;
     }
     setStudentInfo({ name: '', regNo: '', program: '', year: '', courseCode: '', examDate: '' });
     setMarkingScheme(null);
     setStudentPaper(null);
     setResult(null);
     setExaminerRemarks('');
+    setCourseSession(null);
     setActiveView('dashboard');
   };
 
@@ -180,11 +221,7 @@ export default function App() {
             <PostsPage history={history} onGrade={() => setActiveView('grade')} />
           ) : activeView === 'history' ? (
             <div className="flex-1 flex flex-col p-4 gap-4 overflow-hidden">
-              <HistoryPanel
-                history={history}
-                onLoad={handleLoadRecord}
-                onDelete={handleDeleteRecord}
-              />
+              <HistoryPanel history={history} onLoad={handleLoadRecord} onDelete={handleDeleteRecord} />
             </div>
           ) : activeView === 'remark' ? (
             <div className="flex-1 flex flex-col p-4 gap-4 overflow-hidden">
@@ -198,15 +235,37 @@ export default function App() {
           ) : (
             <>
               <div className="flex-[3] flex flex-col p-4 gap-4 overflow-hidden">
+
+                {courseSession && (
+                  <div className="flex items-center gap-2 px-3 py-2 bg-accent-blue/5 border border-accent-blue/20 rounded-xl shrink-0">
+                    <div className="w-1.5 h-4 bg-accent-blue rounded-full" />
+                    <span className="text-[10px] font-black text-accent-blue uppercase tracking-wider">
+                      Session: {courseSession.courseCode}
+                    </span>
+                    {courseSession.courseName && (
+                      <span className="text-[10px] text-gray-500">— {courseSession.courseName}</span>
+                    )}
+                    <button
+                      onClick={() => setCourseSession(null)}
+                      className="ml-auto text-[9px] text-gray-600 hover:text-gray-400 uppercase font-bold tracking-wider transition-colors"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
                 <div className="flex gap-4 min-h-[180px]">
                   <div className="w-[35%] shrink-0">
                     <UploadZone
+                      ref={schemeRef}
                       label="Marking Scheme"
                       hasFile={!!markingScheme}
                       onUpload={(base64, name) => setMarkingScheme({ base64, name })}
                       fileName={markingScheme?.name}
                       description="Upload Reference"
                       variant="compact"
+                      optional
+                      onZoneClick={() => openUploadModal('scheme')}
                     />
                   </div>
                   <div className="flex-1">
@@ -221,6 +280,12 @@ export default function App() {
                         <button key={l} className="w-7 h-7 flex items-center justify-center text-[10px] font-bold text-gray-500 hover:bg-gray-800 rounded transition-all">{l}</button>
                       ))}
                     </div>
+                    {!markingScheme && studentPaper && (
+                      <div className="flex items-center gap-1.5 px-2 py-1 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+                        <AlertTriangle size={10} className="text-yellow-500" />
+                        <span className="text-[9px] font-bold text-yellow-500/80">No scheme — AI uses general criteria</span>
+                      </div>
+                    )}
                     <div className="flex gap-1">
                       {['R1', 'R2', 'R3'].map(r => (
                         <button key={r} className="w-7 h-7 flex items-center justify-center text-[10px] font-bold text-gray-500 hover:bg-gray-800 rounded transition-all">{r}</button>
@@ -230,12 +295,14 @@ export default function App() {
 
                   <div className="flex-1 p-4 flex flex-col">
                     <UploadZone
+                      ref={paperRef}
                       label="Student Answer Paper"
                       hasFile={!!studentPaper}
                       onUpload={(base64, name) => setStudentPaper({ base64, name })}
                       fileName={studentPaper?.name}
                       description="Large Surface for Student Paper Upload"
                       variant="large"
+                      onZoneClick={() => openUploadModal('paper')}
                     />
                   </div>
 
@@ -261,8 +328,12 @@ export default function App() {
                       whileHover={{ scale: 1.1, rotate: 5 }}
                       whileTap={{ scale: 0.9 }}
                       onClick={handleGrade}
-                      disabled={loading || !markingScheme || !studentPaper}
-                      className="w-14 h-14 bg-accent-blue rounded-full flex items-center justify-center shadow-2xl shadow-accent-blue/40 text-white disabled:grayscale disabled:opacity-50 hover:bg-blue-600 transition-colors"
+                      disabled={loading || !studentPaper}
+                      className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl text-white disabled:grayscale disabled:opacity-50 transition-colors ${
+                        !markingScheme && studentPaper
+                          ? 'bg-yellow-600 hover:bg-yellow-500 shadow-yellow-600/40'
+                          : 'bg-accent-blue hover:bg-blue-600 shadow-accent-blue/40'
+                      }`}
                     >
                       {loading ? (
                         <div className="w-6 h-6 border-3 border-white border-t-transparent rounded-full animate-spin" />
@@ -284,6 +355,24 @@ export default function App() {
 
       <AnimatePresence>
         {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
+
+        {modalType === 'new' && (
+          <NewSessionModal
+            onConfirm={handleNewSessionConfirm}
+            onSkip={handleSkipSession}
+            onCancel={closeModal}
+          />
+        )}
+
+        {modalType === 'continue' && courseSession && (
+          <ContinueSessionModal
+            session={courseSession}
+            uploadLabel={pendingUpload === 'scheme' ? 'Uploading marking scheme' : 'Uploading student paper'}
+            onContinue={handleContinueSession}
+            onNewSession={handleStartNewFromContinue}
+            onCancel={closeModal}
+          />
+        )}
       </AnimatePresence>
     </div>
   );

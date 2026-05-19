@@ -40,6 +40,7 @@ const PROGRAMS = [
 ];
 
 function getRecentCourses(history: HistoryRecord[]): string[] {
+  if (!Array.isArray(history)) return [];
   const seen = new Set<string>();
   const result: string[] = [];
   for (const r of history) {
