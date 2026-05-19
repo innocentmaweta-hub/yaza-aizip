@@ -156,13 +156,13 @@ export default function App() {
     <div className="flex flex-col bg-bg-dark h-screen overflow-hidden text-ink border-4 border-gray-900 shadow-2xl">
       <TopBar
         onNew={handleNew}
-        onGrade={handleGrade}
-        onRemark={() => setActiveView('remark')}
         onSave={handleSave}
-        onHistory={() => setActiveView('history')}
-        canGrade={!!markingScheme && !!studentPaper}
+        onPrint={handlePrint}
+        onClearResult={() => setResult(null)}
         hasResult={!!result}
-        isLoading={loading}
+        studentInfo={studentInfo}
+        onStudentInfoUpdate={(updates) => setStudentInfo(prev => ({ ...prev, ...updates }))}
+        history={history}
       />
 
       <div className="flex-1 flex min-w-0 overflow-hidden">
