@@ -4,11 +4,23 @@ export interface QuestionResult {
   feedback: string;
 }
 
+export interface ExtractedInfo {
+  name: string;
+  regNo: string;
+  program: string;
+  year: string;
+  courseCode: string;
+  examDate: string;
+}
+
 export interface GradingResult {
   total_score: string;
   grade: string;
   questions: QuestionResult[];
   feedback: string;
+  extracted_info?: ExtractedInfo;
+  error?: boolean;
+  message?: string;
 }
 
 export interface StudentInfo {

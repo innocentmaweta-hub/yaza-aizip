@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { StudentForm } from './components/StudentForm';
@@ -28,38 +28,6 @@ export default function App() {
   const [result, setResult] = useState<GradingResult | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Listen for background AI updates sent from the UploadZone's Electron promise loop
-  useEffect(() => {
-    const handleAiUpdate = (e: Event) => {
-      try {
-        const customEvent = e as CustomEvent;
-        const parsedData = typeof customEvent.detail === 'string'
-          ? JSON.parse(customEvent.detail)
-          : customEvent.detail;
-        setResult(parsedData);
-
-        // Map extracted student data from the background event payload into identity inputs
-        if (parsedData?.extracted_info) {
-          setStudentInfo({
-            name: parsedData.extracted_info.name || '',
-            program: parsedData.extracted_info.program || '',
-            regNo: parsedData.extracted_info.regNo || '',
-            year: parsedData.extracted_info.year || '',
-            courseCode: parsedData.extracted_info.courseCode || '',
-            examDate: parsedData.extracted_info.examDate || ''
-          });
-        }
-      } catch (err) {
-        console.error("Failed to parse background AI event data:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    window.addEventListener('ai-analysis-complete', handleAiUpdate);
-    return () => window.removeEventListener('ai-analysis-complete', handleAiUpdate);
-  }, []);
-
   const handleGrade = async () => {
     if (!markingScheme || !studentPaper) {
       alert("Please upload both the marking scheme and the student paper.");
@@ -68,21 +36,46 @@ export default function App() {
 
     setLoading(true);
     try {
-      // Pack up all the data to send to Electron's main process
       const payload = {
         studentInfo,
         markingScheme: markingScheme.base64,
         studentPaper: studentPaper.base64
       };
 
-      // Invoke the IPC channel exposed via preload.cjs
-      const gradingResult = await window.electron.analyzePaper(payload);
+      let gradingResult: GradingResult;
 
-      // Set the resulting structured JSON into state to view it in ResultsPanel
+      if (window.electron?.analyzePaper) {
+        gradingResult = await window.electron.analyzePaper(payload);
+      } else {
+        const response = await fetch('/api/grade', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        gradingResult = await response.json();
+      }
+
+      if (gradingResult.error) {
+        alert(`Grading failed: ${gradingResult.message}`);
+        return;
+      }
+
       setResult(gradingResult);
+
+      if (gradingResult.extracted_info) {
+        setStudentInfo(prev => ({
+          name: gradingResult.extracted_info?.name || prev.name,
+          program: gradingResult.extracted_info?.program || prev.program,
+          regNo: gradingResult.extracted_info?.regNo || prev.regNo,
+          year: gradingResult.extracted_info?.year || prev.year,
+          courseCode: gradingResult.extracted_info?.courseCode || prev.courseCode,
+          examDate: gradingResult.extracted_info?.examDate || prev.examDate
+        }));
+      }
+
     } catch (error) {
       console.error("Grading failed:", error);
-      alert("An error occurred during grading. Check the terminal console.");
+      alert("An error occurred during grading. Check the console for details.");
     } finally {
       setLoading(false);
     }
@@ -146,7 +139,7 @@ export default function App() {
                 />
               </div>
 
-              {/* FAB Floating Menu matches your Python UI */}
+              {/* FAB Floating Menu */}
               <div className="absolute bottom-6 right-6 flex flex-col gap-2 items-end">
                 <AnimatePresence>
                   {studentPaper && !loading && (
@@ -156,7 +149,7 @@ export default function App() {
                       exit={{ opacity: 0, y: 20 }}
                       className="flex flex-col gap-2"
                     >
-                      {['Pan', 'Pen', 'Text', 'Rubber', 'Select', 'Shape'].map((tool, i) => (
+                      {['Pan', 'Pen', 'Text', 'Rubber', 'Select', 'Shape'].map((tool) => (
                         <button key={tool} className="w-10 h-10 bg-gray-900/90 backdrop-blur-md rounded-full border border-white/10 flex items-center justify-center hover:bg-accent-blue hover:text-white hover:border-accent-blue transition-all group shadow-xl hover:shadow-accent-blue/30 active:scale-90">
                           <div className="w-4 h-4 text-gray-500 group-hover:text-white transition-colors" />
                         </button>

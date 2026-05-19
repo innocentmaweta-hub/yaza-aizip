@@ -16,13 +16,18 @@ export default defineConfig(({mode}) => {
       },
     },
     server: {
-      port: 3000,
-      strictPort: true, // Forces Vite to fail if port 3000 is taken, rather than randomly switching to 3001
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      port: 5000,
+      host: '0.0.0.0',
+      strictPort: true,
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      allowedHosts: true,
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3001',
+          changeOrigin: true,
+        }
+      }
     },
   };
 });
