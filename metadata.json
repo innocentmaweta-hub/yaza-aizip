@@ -1,0 +1,6 @@
+{
+  "name": "Smart Marker AI",
+  "description": "An AI-powered desktop-style exam marking application that grades student papers against marking schemes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
