@@ -1,7 +1,7 @@
 import React from 'react';
 import { 
   LayoutGrid, 
-  FileSearch, 
+  PenLine,
   Save, 
   History, 
   HelpCircle,
@@ -49,8 +49,8 @@ export const Sidebar = () => {
 
       <SectionLabel>General</SectionLabel>
       <div className="flex-1 overflow-y-auto desktop-scroll">
-        <SidebarItem icon={FileSearch} label="Search" />
-        <SidebarItem icon={LayoutGrid} label="Remark" />
+        <SidebarItem icon={LayoutGrid} label="Dashboard" />
+        <SidebarItem icon={PenLine} label="Remark" />
         
         <SectionLabel>Tools</SectionLabel>
         <SidebarItem icon={Save} label="Save Results" />
