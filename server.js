@@ -5,7 +5,15 @@ import OpenAI from 'openai';
 const app = express();
 app.use(express.json({ limit: '50mb' }));
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const apiKey = process.env.OPENAI_API_KEY || '';
+const isOpenRouter = apiKey.startsWith('sk-or-');
+
+const openai = new OpenAI({
+  apiKey,
+  ...(isOpenRouter && { baseURL: 'https://openrouter.ai/api/v1' })
+});
+
+const MODEL = isOpenRouter ? 'openai/gpt-4o' : 'gpt-4o';
 
 app.post('/api/grade', async (req, res) => {
   try {
@@ -59,7 +67,7 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no extra
 `;
 
     const response = await openai.chat.completions.create({
-      model: 'gpt-4o',
+      model: MODEL,
       response_format: { type: 'json_object' },
       messages: [
         {
