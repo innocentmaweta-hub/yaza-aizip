@@ -31,3 +31,12 @@ export interface StudentInfo {
   courseCode: string;
   examDate: string;
 }
+
+export interface HistoryRecord {
+  id: string;
+  date: string;
+  studentInfo: StudentInfo;
+  result: GradingResult;
+}
+
+export type ActiveView = 'dashboard' | 'remark' | 'history';
