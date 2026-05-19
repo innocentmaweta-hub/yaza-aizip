@@ -138,11 +138,32 @@ export default function App() {
     setActiveView('dashboard');
   };
 
+  const handleNew = () => {
+    if (result || markingScheme || studentPaper) {
+      if (!window.confirm("Start a new session? Current work will be cleared.")) return;
+    }
+    setStudentInfo({ name: '', regNo: '', program: '', year: '', courseCode: '', examDate: '' });
+    setMarkingScheme(null);
+    setStudentPaper(null);
+    setResult(null);
+    setExaminerRemarks('');
+    setActiveView('dashboard');
+  };
+
   const handlePrint = () => window.print();
 
   return (
     <div className="flex flex-col bg-bg-dark h-screen overflow-hidden text-ink border-4 border-gray-900 shadow-2xl">
-      <TopBar />
+      <TopBar
+        onNew={handleNew}
+        onGrade={handleGrade}
+        onRemark={() => setActiveView('remark')}
+        onSave={handleSave}
+        onHistory={() => setActiveView('history')}
+        canGrade={!!markingScheme && !!studentPaper}
+        hasResult={!!result}
+        isLoading={loading}
+      />
 
       <div className="flex-1 flex min-w-0 overflow-hidden">
         <Sidebar

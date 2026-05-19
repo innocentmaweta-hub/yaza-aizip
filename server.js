@@ -138,6 +138,10 @@ app.post('/api/grade', async (req, res) => {
   }
 });
 
+app.get('/api/status', (_req, res) => {
+  res.json({ provider, model: MODEL });
+});
+
 const PORT = 3001;
 app.listen(PORT, () => {
   console.log(`Grading API server running on port ${PORT}`);
