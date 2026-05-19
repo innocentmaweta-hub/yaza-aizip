@@ -5,7 +5,8 @@ import {
   Save,
   History,
   HelpCircle,
-  User
+  User,
+  Zap
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ActiveView } from '../types';
@@ -104,6 +105,13 @@ export const Sidebar = ({ activeView, onViewChange, onSave, onHelp, hasResult }:
           label="Dashboard"
           active={activeView === 'dashboard'}
           onClick={() => onViewChange('dashboard')}
+          onTooltip={setTooltip}
+        />
+        <SidebarItem
+          icon={Zap}
+          label="Grade"
+          active={activeView === 'grade'}
+          onClick={() => onViewChange('grade')}
           onTooltip={setTooltip}
         />
         <SidebarItem

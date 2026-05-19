@@ -39,4 +39,4 @@ export interface HistoryRecord {
   result: GradingResult;
 }
 
-export type ActiveView = 'dashboard' | 'remark' | 'history';
+export type ActiveView = 'dashboard' | 'grade' | 'remark' | 'history';

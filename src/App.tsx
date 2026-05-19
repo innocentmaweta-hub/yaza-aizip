@@ -12,6 +12,7 @@ import { ResultsPanel } from './components/ResultsPanel';
 import { HistoryPanel } from './components/HistoryPanel';
 import { RemarkPanel } from './components/RemarkPanel';
 import { HelpModal } from './components/HelpModal';
+import { PostsPage } from './components/PostsPage';
 import { StudentInfo, GradingResult, HistoryRecord, ActiveView } from './types';
 import { Play } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -175,23 +176,28 @@ export default function App() {
         />
 
         <main className="flex-1 flex overflow-hidden">
-          <div className="flex-[3] flex flex-col p-4 gap-4 overflow-hidden">
-
-            {activeView === 'history' ? (
+          {activeView === 'dashboard' ? (
+            <PostsPage history={history} onGrade={() => setActiveView('grade')} />
+          ) : activeView === 'history' ? (
+            <div className="flex-1 flex flex-col p-4 gap-4 overflow-hidden">
               <HistoryPanel
                 history={history}
                 onLoad={handleLoadRecord}
                 onDelete={handleDeleteRecord}
               />
-            ) : activeView === 'remark' ? (
+            </div>
+          ) : activeView === 'remark' ? (
+            <div className="flex-1 flex flex-col p-4 gap-4 overflow-hidden">
               <RemarkPanel
                 remarks={examinerRemarks}
                 onChange={setExaminerRemarks}
                 onSave={handleSaveRemarks}
                 studentName={studentInfo.name}
               />
-            ) : (
-              <>
+            </div>
+          ) : (
+            <>
+              <div className="flex-[3] flex flex-col p-4 gap-4 overflow-hidden">
                 <div className="flex gap-4 min-h-[180px]">
                   <div className="w-[35%] shrink-0">
                     <UploadZone
@@ -266,13 +272,13 @@ export default function App() {
                     </motion.button>
                   </div>
                 </div>
-              </>
-            )}
-          </div>
+              </div>
 
-          <div className="w-[400px] p-4 shrink-0 overflow-hidden">
-            <ResultsPanel result={result} loading={loading} onPrint={handlePrint} />
-          </div>
+              <div className="w-[400px] p-4 shrink-0 overflow-hidden">
+                <ResultsPanel result={result} loading={loading} onPrint={handlePrint} />
+              </div>
+            </>
+          )}
         </main>
       </div>
 
