@@ -388,7 +388,8 @@ async function gradeWithGemini(prompt, cleanScheme, schemeMime, cleanPaper, pape
   return JSON.parse(response.text);
 }
 
-const PORT = 3001;
-app.listen(PORT, () => {
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`Grading API server running on port ${PORT}`);
 });
+
