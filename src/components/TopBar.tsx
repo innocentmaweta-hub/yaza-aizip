@@ -1,18 +1,27 @@
 import logo from '../assets/logo.png';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Search, Square, Minus, X, SlidersHorizontal, ChevronDown } from 'lucide-react';
+import { Search, Square, Minus, X, SlidersHorizontal, ChevronDown, RotateCw, Bot, Layers, FolderOpen } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { StudentInfo, HistoryRecord } from '../types';
+import { StudentInfo, HistoryRecord, CourseSession } from '../types';
 
 interface TopBarProps {
   onNew: () => void;
   onSave: () => void;
   onPrint: () => void;
   onClearResult: () => void;
+  onRefresh: () => void;
+  onSettings: () => void;
+  onBatch: () => void;
   hasResult: boolean;
   studentInfo: StudentInfo;
   onStudentInfoUpdate: (updates: Partial<StudentInfo>) => void;
   history: HistoryRecord[];
+  onShowOldSessions: () => void; // Added new prop
+  schools: string[]; // Added schools prop
+  departments: string[]; // Added departments prop
+  onShowAddSchool: () => void; // Added new prop
+  onShowAddDepartment: () => void; // Added new prop
+  onSearchTermChange: (term: string) => void; // Added new prop
 }
 
 interface DropdownItem {
@@ -23,20 +32,24 @@ interface DropdownItem {
   active?: boolean;
 }
 
-const SEMESTERS = ['Semester 1', 'Semester 2'];
-const YEARS = ['Year 1', 'Year 2', 'Year 3', 'Year 4'];
+const SEMESTERS = ['Semester 1', 'Semester 2', 'Year 1', 'Year 2', 'Year 3', 'Year 4'];
+const PROGRAMS = [
+  'BSc Computer Science', 'BSc Software Engineering', 'BSc Information Technology',
+  'BEng Electrical Engineering', 'BEng Civil Engineering',
+  'BSc Business Administration', 'BSc Accounting & Finance',
+  'BSc Nursing', 'Bachelor of Education', 'LLB Law',
+  'BSc Mathematics', 'BSc Biology', 'Other'
+];
+
 const DEPARTMENTS = [
   'Computer Science & IT', 'Engineering', 'Business & Management',
   'Health Sciences', 'Education', 'Law', 'Social Sciences',
-  'Natural Sciences', 'Agriculture', 'Arts & Humanities'
-];
-const PROGRAMS = [
-  'BSc Computer Science', 'BSc Software Engineering', 'BSc Information Technology',
-  'BEng Electrical Engineering', 'BEng Civil Engineering', 'BEng Mechanical Engineering',
-  'BSc Business Administration', 'BSc Accounting & Finance', 'MBA',
-  'BSc Nursing', 'Bachelor of Medicine', 'Bachelor of Education',
-  'LLB Law', 'BSc Mathematics', 'BSc Biology', 'BSc Chemistry',
-  'MSc Computer Science', 'MSc Data Science'
+  'Natural Sciences', 'Agriculture', 'Arts & Humanities',
+  'Mathematics & Statistics', 'Physics', 'Chemistry', 'Biology',
+  'Psychology', 'Sociology', 'Economics', 'Political Science',
+  'Architecture', 'Medicine', 'Pharmacy', 'Nursing', 'Dentistry',
+  'Veterinary Science', 'Environmental Science', 'Geography', 'History',
+  'Languages & Literature', 'Philosophy', 'Religious Studies'
 ];
 
 function getRecentCourses(history: HistoryRecord[]): string[] {
@@ -67,8 +80,11 @@ const Dropdown = ({
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    setTimeout(() => document.addEventListener('mousedown', handler), 0);
-    return () => document.removeEventListener('mousedown', handler);
+    const timerId = setTimeout(() => document.addEventListener('mousedown', handler), 0);
+    return () => {
+      clearTimeout(timerId);
+      document.removeEventListener('mousedown', handler);
+    };
   }, [onClose]);
 
   return (
@@ -88,13 +104,12 @@ const Dropdown = ({
           <button
             key={i}
             onClick={() => { if (!item.disabled && item.action) { item.action(); onClose(); } }}
-            className={`w-full text-left px-4 py-1.5 text-[11px] font-medium flex items-center justify-between transition-colors ${
-              item.disabled
-                ? 'text-gray-700 cursor-not-allowed'
-                : item.active
+            className={`w-full text-left px-4 py-1.5 text-[11px] font-medium flex items-center justify-between transition-colors ${item.disabled
+              ? 'text-gray-700 cursor-not-allowed'
+              : item.active
                 ? 'text-accent-blue bg-accent-blue/10'
                 : 'text-gray-300 hover:bg-white/5 hover:text-white'
-            }`}
+              }`}
           >
             {item.label}
           </button>
@@ -155,8 +170,9 @@ const SettingsDropdown = ({ x, onClose }: { x: number; onClose: () => void }) =>
 };
 
 export const TopBar = ({
-  onNew, onSave, onPrint, onClearResult,
-  hasResult, studentInfo, onStudentInfoUpdate, history
+  onNew, onSave, onPrint, onClearResult, onRefresh, onSettings, onBatch,
+  hasResult, studentInfo, onStudentInfoUpdate, history,
+  onShowOldSessions, schools, departments, onShowAddSchool, onShowAddDepartment, onSearchTermChange
 }: TopBarProps) => {
   const [isMaximized, setIsMaximized] = useState(false);
   const [activeMenu, setActiveMenu] = useState<{ name: string; x: number } | null>(null);
@@ -180,6 +196,7 @@ export const TopBar = ({
   const menus: Record<string, DropdownItem[]> = {
     File: [
       { label: 'New Session', action: () => { onNew(); } },
+      { label: 'Load Session', action: onShowOldSessions }, // Updated menu item name
       { divider: true },
       { label: 'Save Results', action: onSave, disabled: !hasResult },
       { label: 'Print Report', action: onPrint, disabled: !hasResult },
@@ -191,47 +208,76 @@ export const TopBar = ({
       { label: 'Reset All', action: onNew },
     ],
     Course: recentCourses.length > 0
-      ? recentCourses.map(code => ({
-          label: code,
-          action: () => onStudentInfoUpdate({ courseCode: code }),
-          active: studentInfo.courseCode === code
-        }))
-      : [{ label: 'No recent courses — fill the form', disabled: true }],
+      ? [
+          ...recentCourses.map(code => ({
+            label: code,
+            action: () => onStudentInfoUpdate({ courseCode: code }),
+            active: studentInfo.courseCode === code
+          })),
+          { divider: true },
+          { label: 'Add New Course...', action: () => {} }
+        ]
+      : [
+          { label: 'No recent courses — fill the form', disabled: true },
+          { divider: true },
+          { label: 'Add New Course...', action: () => {} }
+        ],
     Semester: [
-      ...SEMESTERS.map(s => ({ label: s, action: () => onStudentInfoUpdate({ year: s }), active: studentInfo.year === s })),
+      ...SEMESTERS.map(sem => ({ 
+        label: sem, 
+        action: () => onStudentInfoUpdate({ year: sem }), 
+        active: studentInfo.year === sem 
+      })),
       { divider: true },
-      ...YEARS.map(y => ({ label: y, action: () => onStudentInfoUpdate({ year: y }), active: studentInfo.year === y })),
+      { label: 'Add New Semester...', action: () => {} }
     ],
-    Department: DEPARTMENTS.map(d => ({
-      label: d,
-      action: () => onStudentInfoUpdate({ program: d }),
-      active: studentInfo.program === d
-    })),
-    Program: PROGRAMS.map(p => ({
-      label: p,
-      action: () => onStudentInfoUpdate({ program: p }),
-      active: studentInfo.program === p
-    })),
+    Program: [
+      ...PROGRAMS.map(prog => ({ 
+        label: prog, 
+        action: () => onStudentInfoUpdate({ program: prog }), 
+        active: studentInfo.program === prog 
+      })),
+      { divider: true },
+      { label: 'Add New Program...', action: () => {} }
+    ],
+    Department: [
+      ...DEPARTMENTS.map(dept => ({
+        label: dept,
+        action: () => {
+          // Store department details separately from the student form
+          localStorage.setItem('lastSelectedDepartment', dept);
+        },
+        active: localStorage.getItem('lastSelectedDepartment') === dept
+      })),
+      ...departments.map(dept => ({
+        label: dept,
+        action: () => {
+          // Store department details separately from the student form
+          localStorage.setItem('lastSelectedDepartment', dept);
+        },
+        active: localStorage.getItem('lastSelectedDepartment') === dept
+      })),
+      { divider: true },
+      { label: 'Add New Department...', action: onShowAddDepartment }
+    ],
   };
 
-  const menuNames = ['File', 'Edit', 'Course', 'Semester', 'Department', 'Program'];
+  const menuNames = ['File', 'Edit', 'Course', 'Semester', 'Program', 'Department'];
 
   return (
     <div
       className="h-10 bg-sidebar border-b border-gray-800 flex items-center px-4 gap-4 select-none"
-      style={{ WebkitAppRegion: 'drag' }}
     >
-      <div className="flex items-center gap-1.5 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
+      <div className="flex items-center gap-1.5 shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
         <img src={logo} alt="Logo" className="w-8 h-8 object-contain" />
 
-        <div className="flex gap-0.5 text-[11px] font-medium text-gray-400 ml-2">
+        <div className="flex gap-0.5 text-[11px] font-medium text-gray-400 ml-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           {menuNames.map(name => (
             <button
               key={name}
               onClick={(e) => handleMenuClick(name, e)}
-              className={`px-2 py-1 rounded transition-colors ${
-                activeMenu?.name === name ? 'text-white bg-white/10' : 'hover:text-white hover:bg-white/5'
-              }`}
+              className={`px-2 py-1 rounded transition-colors ${activeMenu?.name === name ? 'text-white bg-white/10' : 'hover:text-white hover:bg-white/5'
+                }`}
             >
               {name}
             </button>
@@ -240,28 +286,38 @@ export const TopBar = ({
       </div>
 
       <div className="flex-1 flex justify-center">
-        <div className="relative w-full max-w-lg" style={{ WebkitAppRegion: 'no-drag' }}>
+        <div className="relative w-full max-w-lg" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           <Search className="absolute left-3 top-1.5 text-gray-500" size={12} />
           <input
             type="text"
             placeholder="Search documents, results, or history"
+            onChange={(e) => onSearchTermChange(e.target.value)}
             className="w-full bg-[#252526] border border-[#3e3e42] rounded-md py-1 pl-9 pr-3 text-[11px] focus:border-accent-blue focus:outline-none transition-all text-ink"
           />
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
-        <button className="px-3 py-1 bg-accent-blue text-white text-[11px] font-bold rounded-md hover:bg-blue-600 transition-all shadow-lg shadow-accent-blue/10">
-          Mode
-        </button>
-        <button className="px-3 py-1 bg-accent-blue text-white text-[11px] font-bold rounded-md hover:bg-blue-600 transition-all shadow-lg shadow-accent-blue/10">
+      <div className="flex items-center gap-2 shrink-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+        <button
+          onClick={onBatch}
+          className="px-3 py-1 bg-accent-blue text-white text-[11px] font-bold rounded-md hover:bg-blue-600 hover:scale-105 hover:shadow-xl hover:shadow-accent-blue/30 active:scale-95 transition-all duration-150 shadow-lg shadow-accent-blue/10 flex items-center gap-1.5 cursor-pointer"
+        >
+          <Layers size={12} />
           Batch
         </button>
         <button
-          onClick={() => { setShowSettings(v => !v); setActiveMenu(null); }}
-          className={`px-3 py-1 text-[11px] font-bold rounded-md transition-all flex items-center gap-1 shadow-lg ${
-            showSettings ? 'bg-gray-700 text-white' : 'bg-accent-blue text-white hover:bg-blue-600 shadow-accent-blue/10'
-          }`}
+          onClick={onRefresh}
+          className="px-3 py-1 bg-yellow-600 text-white text-[11px] font-bold rounded-md hover:bg-yellow-500 hover:scale-105 hover:shadow-xl hover:shadow-yellow-600/30 active:scale-95 transition-all duration-150 shadow-lg shadow-yellow-600/20 flex items-center gap-1.5 cursor-pointer"
+        >
+          <RotateCw size={10} />
+          Refresh
+        </button>
+        <button
+          onClick={onSettings}
+          className={`px-3 py-1 text-[11px] font-bold rounded-md transition-all duration-150 flex items-center gap-1 shadow-lg cursor-pointer ${showSettings
+            ? 'bg-gray-700 text-white scale-105'
+            : 'bg-accent-blue text-white hover:bg-blue-600 hover:scale-105 hover:shadow-xl hover:shadow-accent-blue/30 active:scale-95 shadow-accent-blue/10'
+            }`}
         >
           <SlidersHorizontal size={10} />
           Settings

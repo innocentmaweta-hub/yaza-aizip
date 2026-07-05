@@ -13,11 +13,27 @@ export interface ExtractedInfo {
   examDate: string;
 }
 
+// Raw response from the AI grading API (snake_case fields)
+export interface ApiGradingResult {
+  total_score?: string;
+  totalScore?: string;
+  score?: string;
+  percentage?: string;
+  grade?: string;
+  questions?: QuestionResult[];
+  feedback?: string;
+  extracted_info?: ExtractedInfo;
+  error?: boolean;
+  message?: string;
+}
+
 export interface GradingResult {
-  total_score: string;
-  grade: string;
-  questions: QuestionResult[];
-  feedback: string;
+  totalScore?: string;
+  score?: string;
+  percentage?: string;
+  grade?: string;
+  questions?: QuestionResult[];
+  feedback?: string;
   extracted_info?: ExtractedInfo;
   error?: boolean;
   message?: string;
@@ -40,3 +56,22 @@ export interface HistoryRecord {
 }
 
 export type ActiveView = 'dashboard' | 'grade' | 'remark' | 'history';
+
+export type SubscriptionTier = 'free' | 'personal' | 'corporate';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  tier: SubscriptionTier;
+  gradingCount: number;
+  gradingLimit: number;
+  apiKey?: string;
+  apiProvider?: 'openai' | 'gemini';
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+}

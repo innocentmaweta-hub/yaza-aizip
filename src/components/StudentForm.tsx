@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { StudentInfo } from '../types';
 
 interface Props {
@@ -7,8 +7,34 @@ interface Props {
 }
 
 export const StudentForm = ({ info, onChange }: Props) => {
+  const [selectedDepartment, setSelectedDepartment] = useState<string>(() => {
+    return localStorage.getItem('lastSelectedDepartment') || '';
+  });
+
+  useEffect(() => {
+    // Save department selection to localStorage when it changes
+    if (selectedDepartment) {
+      localStorage.setItem('lastSelectedDepartment', selectedDepartment);
+    }
+  }, [selectedDepartment]);
+
   const handleChange = (field: keyof StudentInfo, value: string) => {
-    onChange({ ...info, [field]: value });
+    // Basic input validation
+    let validatedValue = value.trim();
+    
+    if (field === 'regNo') {
+      validatedValue = validatedValue.toUpperCase();
+      if (validatedValue && !/^[A-Z0-9/-]{3,15}$/.test(validatedValue)) return;
+    } else if (field === 'courseCode') {
+      validatedValue = validatedValue.toUpperCase();
+      if (validatedValue && !/^[A-Z]{2,4}\d{3,4}$/.test(validatedValue)) return;
+    } else if (field === 'year') {
+      if (validatedValue && !/^(Year\s[1-4]|Semester\s[1-2])$/.test(validatedValue)) return;
+    } else if (field === 'examDate') {
+      if (validatedValue && !/^\d{4}-\d{2}-\d{2}$/.test(validatedValue)) return;
+    }
+    
+    onChange({ ...info, [field]: validatedValue });
   };
 
   const inputClass = "w-full bg-sidebar border border-gray-800 rounded-lg py-2 px-3 text-sm focus:border-accent-blue focus:outline-none transition-all placeholder:text-gray-600";

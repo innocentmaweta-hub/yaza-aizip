@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { BookOpen, X, ChevronRight, ArrowRight, AlertCircle } from 'lucide-react';
+import { BookOpen, X, ChevronRight, ArrowRight, AlertCircle, Search } from 'lucide-react';
 
 export interface CourseSession {
   courseCode: string;
@@ -24,6 +24,17 @@ interface ContinueSessionModalProps {
 }
 
 const SEMESTERS = ['Semester 1', 'Semester 2', 'Year 1', 'Year 2', 'Year 3', 'Year 4'];
+const DEPARTMENTS = [
+  'Computer Science & IT', 'Engineering', 'Business & Management',
+  'Health Sciences', 'Education', 'Law', 'Social Sciences',
+  'Natural Sciences', 'Agriculture', 'Arts & Humanities',
+  'Mathematics & Statistics', 'Physics', 'Chemistry', 'Biology',
+  'Psychology', 'Sociology', 'Economics', 'Political Science',
+  'Architecture', 'Medicine', 'Pharmacy', 'Nursing', 'Dentistry',
+  'Veterinary Science', 'Environmental Science', 'Geography', 'History',
+  'Languages & Literature', 'Philosophy', 'Religious Studies'
+];
+
 const PROGRAMS = [
   'BSc Computer Science', 'BSc Software Engineering', 'BSc Information Technology',
   'BEng Electrical Engineering', 'BEng Civil Engineering',
@@ -44,6 +55,7 @@ const inputCls = "bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-[
 export const NewSessionModal = ({ onConfirm, onSkip, onCancel }: NewSessionModalProps) => {
   const [form, setForm] = useState<CourseSession>({ courseCode: '', courseName: '', program: '', year: '' });
   const [error, setError] = useState('');
+  const [departmentSearch, setDepartmentSearch] = useState('');
 
   const set = (k: keyof CourseSession) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(prev => ({ ...prev, [k]: e.target.value }));
@@ -52,6 +64,11 @@ export const NewSessionModal = ({ onConfirm, onSkip, onCancel }: NewSessionModal
     if (!form.courseCode.trim()) { setError('Course code is required.'); return; }
     onConfirm(form);
   };
+
+  // Filter departments based on search term
+  const filteredDepartments = DEPARTMENTS.filter(dept =>
+    dept.toLowerCase().includes(departmentSearch.toLowerCase())
+  );
 
   return (
     <Backdrop onClose={onCancel}>
@@ -98,6 +115,35 @@ export const NewSessionModal = ({ onConfirm, onSkip, onCancel }: NewSessionModal
               />
             </Field>
           </div>
+
+          <Field label="Department">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500" size={14} />
+              <input
+                type="text"
+                className={`${inputCls} pl-9`}
+                placeholder="Search department..."
+                value={departmentSearch}
+                onChange={(e) => setDepartmentSearch(e.target.value)}
+              />
+            </div>
+            <div className="mt-2 max-h-32 overflow-y-auto border border-gray-700 rounded-lg">
+              {filteredDepartments.length > 0 ? (
+                filteredDepartments.map((dept, index) => (
+                  <div
+                    key={index}
+                    className={`px-3 py-2 text-[12px] cursor-pointer hover:bg-gray-800 ${form.program === dept ? 'bg-accent-blue/20' : ''
+                      }`}
+                    onClick={() => setForm({ ...form, program: dept })}
+                  >
+                    {dept}
+                  </div>
+                ))
+              ) : (
+                <div className="px-3 py-2 text-[12px] text-gray-500">No departments found</div>
+              )}
+            </div>
+          </Field>
 
           <Field label="Program of Study">
             <select className={inputCls} value={form.program} onChange={set('program')}>

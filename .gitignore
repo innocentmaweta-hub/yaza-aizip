@@ -1,8 +1,12 @@
 node_modules/
-build/
 dist/
-coverage/
-.DS_Store
+.local/
+.vscode/
 *.log
-.env*
-!.env.example
+.env
+.env.local
+users.json
+temp_update.js
+zipFile.zip
+i.text
+this  app

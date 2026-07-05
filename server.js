@@ -2,9 +2,34 @@ import 'dotenv/config';
 import express from 'express';
 import OpenAI from 'openai';
 import { GoogleGenAI } from '@google/genai';
+import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import cors from 'cors';
+import { readFileSync, writeFileSync, existsSync } from 'fs';
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
+app.use(cors());
+
+// JWT_SECRET must be set in production for security
+if (!process.env.JWT_SECRET) {
+  console.warn('WARNING: JWT_SECRET environment variable is not set.');
+  console.warn('Using development fallback secret. Set a strong random secret in your .env file:');
+  console.warn('  JWT_SECRET=your-strong-random-secret-here');
+  console.warn('IMPORTANT: Never use the fallback secret in production!');
+}
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-jwt-secret-change-in-production';
+
+// Global request timeout middleware (5 minutes for grading)
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/')) {
+    req.setTimeout(300000);
+    res.setTimeout(300000);
+  }
+  next();
+});
+
+const USERS_FILE = 'users.json';
 
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
@@ -30,6 +55,257 @@ if (GEMINI_KEY) {
 } else {
   console.warn('WARNING: No API key found. Set GEMINI_API_KEY or OPENAI_API_KEY in .env file.');
 }
+
+// ========== User Storage Helpers ==========
+
+function loadUsers() {
+  if (!existsSync(USERS_FILE)) return {};
+  try { return JSON.parse(readFileSync(USERS_FILE, 'utf-8')); }
+  catch { return {}; }
+}
+
+function saveUsers(users) {
+  writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+}
+
+function authMiddleware(req, res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ code: 'AUTH_REQUIRED', message: 'Authentication required' });
+  }
+  try {
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const users = loadUsers();
+    const user = users[decoded.email];
+    if (!user) return res.status(401).json({ code: 'USER_NOT_FOUND', message: 'User not found' });
+    req.user = user;
+    next();
+  } catch {
+    return res.status(401).json({ code: 'INVALID_TOKEN', message: 'Invalid token' });
+  }
+}
+
+// ========== Auth Endpoints ==========
+
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+    if (!name || !email || !password) {
+      return res.status(400).json({ code: 'MISSING_FIELDS', message: 'Name, email, and password are required' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ code: 'WEAK_PASSWORD', message: 'Password must be at least 6 characters' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ code: 'INVALID_EMAIL', message: 'Please provide a valid email address' });
+    }
+
+    const users = loadUsers();
+    if (users[email]) {
+      return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email already registered' });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const newUser = {
+      id: Date.now().toString(),
+      name,
+      email,
+      password: hashedPassword,
+      tier: 'free',
+      gradingCount: 0,
+      gradingLimit: 5,
+      apiKey: null,
+      apiProvider: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    users[email] = newUser;
+    saveUsers(users);
+
+    const token = jwt.sign({ email }, JWT_SECRET, { expiresIn: '30d' });
+    const { password: _, ...safeUser } = newUser;
+    res.json({ token, user: safeUser });
+  } catch (error) {
+    console.error('Register error:', error);
+    res.status(500).json({ message: 'Registration failed' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ code: 'MISSING_CREDENTIALS', message: 'Email and password are required' });
+    }
+
+    const users = loadUsers();
+    const user = users[email];
+    if (!user) {
+      return res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    }
+
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) {
+      return res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    }
+
+    const token = jwt.sign({ email }, JWT_SECRET, { expiresIn: '30d' });
+    const { password: _, ...safeUser } = user;
+    res.json({ token, user: safeUser });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ code: 'LOGIN_FAILED', message: 'Login failed' });
+  }
+});
+
+app.get('/api/auth/me', authMiddleware, (req, res) => {
+  const { password: _, ...safeUser } = req.user;
+  res.json({ user: safeUser });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.json({ message: 'Logged out' });
+});
+
+// ========== API Key Management ==========
+
+app.post('/api/settings/api-keys', authMiddleware, async (req, res) => {
+  try {
+    const { openaiKey, geminiKey } = req.body;
+    const users = loadUsers();
+    const user = users[req.user.email];
+
+    if (openaiKey) {
+      user.apiKey = openaiKey;
+      user.apiProvider = 'openai';
+    } else if (geminiKey) {
+      user.apiKey = geminiKey;
+      user.apiProvider = 'gemini';
+    }
+
+    saveUsers(users);
+    const { password: _, ...safeUser } = user;
+    res.json({ message: 'API keys saved', user: safeUser });
+  } catch (error) {
+    console.error('Save API keys error:', error);
+    res.status(500).json({ message: 'Failed to save API keys' });
+  }
+});
+
+// ========== Grading Endpoint (with auth) ==========
+
+app.post('/api/grade', authMiddleware, async (req, res) => {
+  const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  console.log(`[${requestId}] Starting grading request for ${req.user.email}`);
+
+  try {
+    const user = req.user;
+
+    // Check grading limit for non-corporate users
+    if (user.tier !== 'corporate' && user.gradingCount >= user.gradingLimit) {
+      return res.status(403).json({
+        code: 'LIMIT_REACHED',
+        error: true,
+        message: `Grading limit reached (${user.gradingCount}/${user.gradingLimit}). Upgrade your plan or add your own API key in Settings to continue.`
+      });
+    }
+
+    // Determine which API key to use: user's own or server shared
+    let activeProvider = provider;
+    let activeModel = MODEL;
+    let activeOpenaiClient = openaiClient;
+    let activeGeminiKey = GEMINI_KEY;
+
+    // If user has their own API key, use that instead
+    if (user.apiKey && user.apiProvider) {
+      if (user.apiProvider === 'openai') {
+        activeProvider = 'openai';
+        activeOpenaiClient = new OpenAI({ apiKey: user.apiKey });
+        activeModel = 'gpt-4o';
+      } else if (user.apiProvider === 'gemini') {
+        activeProvider = 'gemini';
+        activeGeminiKey = user.apiKey;
+        activeModel = 'gemini-2.0-flash';
+      }
+    } else if (user.tier === 'free' && !user.apiKey) {
+      // Free tier: use server's API key if available, up to 5 gradings/month
+      if (!provider) {
+        return res.status(403).json({
+          code: 'NO_API_KEY',
+          error: true,
+          message: 'No AI service configured. Please add your own API key in Settings.'
+        });
+      }
+      // Continue with server's provider - limit already checked above
+    }
+
+    if (!activeProvider) {
+      return res.status(500).json({
+        code: 'NO_PROVIDER_CONFIGURED',
+        error: true,
+        message: 'No AI provider configured. Contact administrator.'
+      });
+    }
+
+    const { studentInfo, markingScheme, studentPaper } = req.body;
+
+    if (!studentPaper || typeof studentPaper !== 'string') {
+      return res.status(400).json({ code: 'MISSING_PAPER', error: true, message: 'Student paper is required.' });
+    }
+
+    const hasScheme = !!markingScheme;
+    const cleanPaper = studentPaper.includes(',') ? studentPaper.split(',')[1] : studentPaper;
+    const paperMime = studentPaper.startsWith('data:') ? studentPaper.split(';')[0].replace('data:', '') : 'image/jpeg';
+
+    let cleanScheme = null;
+    let schemeMime = null;
+    if (hasScheme) {
+      cleanScheme = markingScheme.includes(',') ? markingScheme.split(',')[1] : markingScheme;
+      schemeMime = markingScheme.startsWith('data:') ? markingScheme.split(';')[0].replace('data:', '') : 'image/jpeg';
+    }
+
+    const prompt = buildPrompt(studentInfo, hasScheme);
+
+    let result;
+    try {
+      if (activeProvider === 'gemini') {
+        result = await gradeWithGemini(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme, activeGeminiKey, activeModel);
+      } else {
+        result = await gradeWithOpenAI(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme, activeOpenaiClient, activeModel);
+      }
+    } catch (apiError) {
+      console.error(`[${requestId}] AI API error:`, apiError);
+      return res.status(502).json({
+        code: 'AI_SERVICE_ERROR',
+        error: true,
+        message: 'AI grading service failed. Please try again later.'
+      });
+    }
+
+    // Increment grading count
+    const users = loadUsers();
+    if (users[user.email]) {
+      users[user.email].gradingCount = (users[user.email].gradingCount || 0) + 1;
+      saveUsers(users);
+    }
+
+    console.log(`[${requestId}] Grading completed via ${activeProvider}. User: ${user.email}`);
+    res.json(result);
+
+  } catch (error) {
+    console.error(`[${requestId}] Grading error:`, error);
+    res.status(500).json({ code: 'GRADING_FAILED', error: true, message: error.message || 'Failed to complete grading.' });
+  }
+});
+
+// ========== Status Endpoint ==========
+
+app.get('/api/status', (_req, res) => {
+  res.json({ provider, model: MODEL });
+});
+
+// ========== Helper Functions ==========
 
 function buildPrompt(studentInfo, hasScheme) {
   const gradeInstructions = hasScheme
@@ -80,81 +356,37 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no extra
 `;
 }
 
-async function gradeWithOpenAI(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme) {
+async function gradeWithOpenAI(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme, client, model) {
   const content = [{ type: 'text', text: prompt }];
   if (hasScheme) {
     content.push({ type: 'image_url', image_url: { url: `data:${schemeMime};base64,${cleanScheme}` } });
   }
   content.push({ type: 'image_url', image_url: { url: `data:${paperMime};base64,${cleanPaper}` } });
 
-  const response = await openaiClient.chat.completions.create({
-    model: MODEL,
+  const response = await client.chat.completions.create({
+    model: model,
     response_format: { type: 'json_object' },
     messages: [{ role: 'user', content }]
   });
   return JSON.parse(response.choices[0].message.content);
 }
 
-async function gradeWithGemini(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme) {
-  const ai = new GoogleGenAI({ apiKey: GEMINI_KEY });
+async function gradeWithGemini(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme, apiKey, model) {
+  const ai = new GoogleGenAI({ apiKey });
   const parts = [{ text: prompt }];
   if (hasScheme) {
     parts.push({ inlineData: { mimeType: schemeMime, data: cleanScheme } });
   }
   parts.push({ inlineData: { mimeType: paperMime, data: cleanPaper } });
 
+  const effectiveModel = model || MODEL;
   const response = await ai.models.generateContent({
-    model: MODEL,
+    model: effectiveModel,
     contents: [{ role: 'user', parts }],
     config: { responseMimeType: 'application/json' }
   });
   return JSON.parse(response.text);
 }
-
-app.post('/api/grade', async (req, res) => {
-  try {
-    if (!provider) {
-      return res.status(500).json({ error: true, message: 'No API key configured. Add GEMINI_API_KEY or OPENAI_API_KEY to your .env file.' });
-    }
-
-    const { studentInfo, markingScheme, studentPaper } = req.body;
-
-    if (!studentPaper) {
-      return res.status(400).json({ error: true, message: 'Student paper is required.' });
-    }
-
-    const hasScheme = !!markingScheme;
-    const cleanPaper = studentPaper.includes(',') ? studentPaper.split(',')[1] : studentPaper;
-    const paperMime = studentPaper.startsWith('data:') ? studentPaper.split(';')[0].replace('data:', '') : 'image/jpeg';
-
-    let cleanScheme = null;
-    let schemeMime = null;
-    if (hasScheme) {
-      cleanScheme = markingScheme.includes(',') ? markingScheme.split(',')[1] : markingScheme;
-      schemeMime = markingScheme.startsWith('data:') ? markingScheme.split(';')[0].replace('data:', '') : 'image/jpeg';
-    }
-
-    const prompt = buildPrompt(studentInfo, hasScheme);
-
-    let result;
-    if (provider === 'gemini') {
-      result = await gradeWithGemini(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme);
-    } else {
-      result = await gradeWithOpenAI(prompt, cleanScheme, schemeMime, cleanPaper, paperMime, hasScheme);
-    }
-
-    console.log(`Grading completed via ${provider} (scheme: ${hasScheme ? 'yes' : 'no'}).`);
-    return res.json(result);
-
-  } catch (error) {
-    console.error('Grading error:', error);
-    return res.status(500).json({ error: true, message: error.message || 'Failed to complete grading.' });
-  }
-});
-
-app.get('/api/status', (_req, res) => {
-  res.json({ provider, model: MODEL });
-});
 
 const PORT = 3001;
 app.listen(PORT, () => {

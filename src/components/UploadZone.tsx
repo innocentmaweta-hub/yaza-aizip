@@ -50,13 +50,12 @@ export const UploadZone = forwardRef<UploadZoneHandle, Props>(
         <div className="flex items-center gap-2 mb-4 shrink-0 px-1">
           <motion.div
             animate={{ scale: hasFile ? [1, 1.2, 1] : 1 }}
-            className={`w-2.5 h-5 rounded-full transition-all duration-300 ${
-              hasFile
+            className={`w-2.5 h-5 rounded-full transition-all duration-300 ${hasFile
                 ? 'bg-accent-green shadow-[0_0_10px_rgba(0,255,0,0.5)]'
                 : optional
-                ? 'bg-yellow-500/60 shadow-[0_0_8px_rgba(234,179,8,0.3)]'
-                : 'bg-accent-blue shadow-[0_0_10px_rgba(37,99,235,0.5)]'
-            }`}
+                  ? 'bg-yellow-500/60 shadow-[0_0_8px_rgba(234,179,8,0.3)]'
+                  : 'bg-accent-blue shadow-[0_0_10px_rgba(37,99,235,0.5)]'
+              }`}
           />
           <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 group-hover:text-gray-200 transition-colors flex-1">
             {label}
@@ -80,13 +79,12 @@ export const UploadZone = forwardRef<UploadZoneHandle, Props>(
           whileHover={{ scale: 1.01, borderColor: hasFile ? '#22c55e' : '#2563eb' }}
           whileTap={{ scale: 0.99 }}
           onClick={handleZoneClick}
-          className={`relative flex-1 border-2 border-dashed rounded-2xl flex flex-col items-center justify-center cursor-pointer transition-all duration-300 ${
-            hasFile
+          className={`relative flex-1 border-2 border-dashed rounded-2xl flex flex-col items-center justify-center cursor-pointer transition-all duration-300 ${hasFile
               ? 'border-accent-green/50 bg-accent-green/5 group-hover:bg-accent-green/10'
               : optional
-              ? 'border-yellow-500/20 hover:bg-yellow-500/5 group-hover:border-yellow-500/30'
-              : 'border-gray-800 hover:bg-accent-blue/5 group-hover:border-accent-blue/40'
-          } ${isLarge ? 'min-h-[220px]' : 'min-h-[140px]'}`}
+                ? 'border-yellow-500/20 hover:bg-yellow-500/5 group-hover:border-yellow-500/30'
+                : 'border-gray-800 hover:bg-accent-blue/5 group-hover:border-accent-blue/40'
+            } ${isLarge ? 'min-h-[220px]' : 'min-h-[140px]'}`}
         >
           <AnimatePresence mode="wait">
             {hasFile ? (
